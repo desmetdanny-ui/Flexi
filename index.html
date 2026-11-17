@@ -208,7 +208,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--brass);outline-o
           <div class="form-grid full"><div><label for="sNote">Notitie (optioneel)</label><input type="text" id="sNote" placeholder="bv. banqueting, ontbijt..."></div></div>
           <button type="submit" class="btn">Dienst toevoegen</button>
         </form>
-        <p class="hint" style="margin-top:10px;"><button type="button" class="link-btn" onclick="importeerGeschiedenis()">Importeer volledige Strobbo-geschiedenis (mei–sept)</button> — vervangt alle huidige diensten door de geplande (en gekende effectieve) uren uit Strobbo.</p>
+        <p class="hint" id="herstelRegel" style="margin-top:10px;display:none;"><button type="button" class="link-btn" onclick="herstelOktNov()">Herstel oktober en november (eenmalig)</button> — zet je gewerkte uren van oktober en 1 tot 16 november terug uit Strobbo en ruimt oude prognoses op.</p>
         <p class="hint" id="strobboStatus" style="margin-top:8px;">Strobbo-koppeling: nog geen gegevens ontvangen.</p>
       </div>
       <div class="section-label">Overzicht diensten</div>
@@ -506,49 +506,71 @@ window.verwijderMaandfiche = function(id){
   opslaan({maandfiches: (data.maandfiches||[]).filter(m=>m.id!==id)});
 };
 
-// ---- volledige Strobbo-geschiedenis (mei t/m september 2026), met effectieve uren waar al gekend ----
-const STROBBO_GESCHIEDENIS = [
-  {date:'2026-05-25', planned:4.5, actual:4.8833, note:'ontbijt — effectief 07:30-12:23'},
-  {date:'2026-06-13', planned:4.0, actual:4.10, note:'ontbijt — effectief 08:30-12:36'},
-  {date:'2026-06-16', planned:4.5, actual:5.25, note:'banqueting — effectief 16:45-22:00'},
-  {date:'2026-06-27', planned:3.0, actual:4.30, note:'ontbijt — effectief 07:45-12:03'},
-  {date:'2026-07-05', planned:8.0, actual:7.9333, note:'ontbijt + banqueting samengevoegd — effectief 09:00-17:11'},
-  {date:'2026-07-07', planned:8.0, actual:5.1833, note:'ontbijt — effectief 06:30-11:41'},
-  {date:'2026-07-12', planned:3.0, actual:3.0167, note:'ontbijt — effectief 09:00-12:01'},
-  {date:'2026-07-21', planned:4.0, actual:3.8333, note:'ontbijt — effectief 08:30-12:20'},
-  {date:'2026-07-23', planned:5.0, actual:3.5167, note:'banqueting — effectief 17:30-21:01'},
-  {date:'2026-07-27', planned:4.0, actual:3.4167, note:'ontbijt — effectief 09:00-12:25'},
-  {date:'2026-08-01', planned:4.0, actual:3.7333, note:'ontbijt — effectief 08:30-12:14'},
-  {date:'2026-08-02', planned:9.0, actual:8.0167, note:'ontbijt + banqueting samengevoegd — effectief 09:00-17:01'},
-  {date:'2026-08-06', planned:4.5, actual:4.00, note:'ontbijt — effectief 08:00-12:00'},
-  {date:'2026-08-08', planned:7.0, actual:5.5833, note:'banqueting — effectief 16:00-21:35'},
-  {date:'2026-08-09', planned:7.0, actual:6.6667, note:'banqueting — effectief 11:00-17:40'},
-  {date:'2026-08-16', planned:5.0, actual:4.95, note:'ontbijt — effectief 07:30-12:27'},
-  {date:'2026-08-23', planned:4.0, actual:3.7667, note:'ontbijt — effectief 08:30-12:16'},
-  {date:'2026-08-29', planned:4.0, actual:null, note:'ontbijt 08:30-12:30'},
-  {date:'2026-08-29', planned:7.5, actual:null, note:'banqueting 17:30-01:00'},
-  {date:'2026-08-30', planned:5.0, actual:null, note:'banqueting 12:00-17:00'},
-  {date:'2026-09-02', planned:5.0, actual:null, note:'banqueting 12:00-17:00'},
-  {date:'2026-09-03', planned:3.0, actual:null, note:'banqueting 11:00-14:00'},
-  {date:'2026-09-05', planned:4.0, actual:null, note:'ontbijt 08:30-12:30'},
-  {date:'2026-09-06', planned:3.5, actual:null, note:'ontbijt 08:30-12:00'},
-  {date:'2026-09-06', planned:5.0, actual:null, note:'banqueting 12:00-17:00'},
-  {date:'2026-09-09', planned:3.5, actual:null, note:'banqueting 11:00-14:30'},
-  {date:'2026-09-10', planned:3.5, actual:null, note:'banqueting 11:00-14:30'},
-  {date:'2026-09-11', planned:3.5, actual:null, note:'banqueting 11:00-14:30'},
-  {date:'2026-09-12', planned:4.0, actual:null, note:'ontbijt 07:30-11:30'},
-  {date:'2026-09-12', planned:4.5, actual:null, note:'banqueting 12:00-16:30'},
-  {date:'2026-09-20', planned:5.0, actual:null, note:'banqueting 12:00-17:00'},
-  {date:'2026-09-21', planned:3.5, actual:null, note:'banqueting 12:00-15:30'},
-  {date:'2026-09-22', planned:3.5, actual:null, note:'banqueting 17:30-21:00'},
-  {date:'2026-09-23', planned:3.5, actual:null, note:'banqueting 12:00-15:30'},
-  {date:'2026-09-26', planned:9.5, actual:null, note:'banqueting 14:00-23:30'},
-  {date:'2026-09-30', planned:3.0, actual:null, note:'banqueting 12:00-15:00'}
+// ---- eenmalig herstel na de per ongeluk gestarte import (17/11/2026) ----
+// effectieve uren zoals Strobbo ze registreerde: [datum, van, tot, uren]
+const HERSTEL_OKT = [
+  ['2026-10-01','11:00','14:00','3:00'], ['2026-10-02','08:45','15:49','6:49'],
+  ['2026-10-03','07:30','12:16','4:46'], ['2026-10-03','17:00','23:06','6:06'],
+  ['2026-10-04','11:30','17:06','5:36'], ['2026-10-05','06:30','12:32','6:02'],
+  ['2026-10-14','06:30','13:54','7:09'], ['2026-10-15','11:30','14:59','3:29'],
+  ['2026-10-16','17:00','23:49','6:49'], ['2026-10-17','16:00','19:32','3:32'],
+  ['2026-10-19','19:30','22:54','3:24'], ['2026-10-21','06:00','13:11','6:56'],
+  ['2026-10-22','16:30','21:10','4:40'], ['2026-10-23','11:00','15:03','4:03'],
+  ['2026-10-25','10:30','16:52','6:07'], ['2026-10-28','06:00','13:30','7:15'],
+  ['2026-10-28','19:00','22:06','3:06'], ['2026-10-29','16:30','19:31','3:01'],
+  ['2026-10-30','10:00','15:41','5:41']
 ];
-window.importeerGeschiedenis = function(){
-  if(!confirm('Dit vervangt alle diensten door de volledige Strobbo-geschiedenis (mei t/m september), inclusief de al gekende effectieve uren tot 23/08. Al afgesloten maanden en loonfiches blijven ongemoeid. Doorgaan?')) return;
-  const shifts = STROBBO_GESCHIEDENIS.map(s => ({id:uid(), date:s.date, planned:s.planned, actual: (s.actual===undefined?null:s.actual), note:s.note}));
-  opslaan({shifts});
+const OKT_GEPLAND = 97.5; // Strobbo: gepland 97:30 in oktober
+const HERSTEL_NOV = [
+  ['2026-11-01','09:00','12:12','3:12'], ['2026-11-02','06:30','12:21','5:51'],
+  ['2026-11-06','09:00','14:03','5:03'], ['2026-11-08','12:00','16:26','4:26'],
+  ['2026-11-09','06:30','11:45','5:15'], ['2026-11-11','06:30','12:33','6:03'],
+  ['2026-11-13','06:30','11:53','5:23'], ['2026-11-15','12:00','17:02','5:02'],
+  ['2026-11-16','18:00','21:30','3:30']
+];
+window.herstelOktNov = function(){
+  const vandaag = vandaagLokaal();
+  const gesloten = new Set((data.maandfiches||[]).map(m=>m.periode));
+  let shifts = data.shifts.map(s=>({...s}));
+  let maandfiches = [...(data.maandfiches||[])];
+  const verslag = [];
+
+  // 1. diensten in maanden die al afgesloten zijn, staan dubbel: weg ermee
+  const dubbel = shifts.filter(s=>gesloten.has(s.date.slice(0,7)));
+  if(dubbel.length){ shifts = shifts.filter(s=>!gesloten.has(s.date.slice(0,7))); verslag.push(dubbel.length+' dubbele diensten uit al afgesloten maanden verwijderd'); }
+
+  // 2. oude prognoses (voor vandaag, nooit effectief gemaakt) opruimen
+  const oud = shifts.filter(s=>s.date < vandaag && !isEffectief(s));
+  if(oud.length){ shifts = shifts.filter(s=>!(s.date < vandaag && !isEffectief(s))); verslag.push(oud.length+' oude prognoses opgeruimd'); }
+
+  // 3. oktober als afgesloten maand terugzetten, tenzij er al iets van oktober staat
+  const oktAanwezig = gesloten.has('2026-10') || shifts.some(s=>s.date.startsWith('2026-10') && isEffectief(s));
+  if(!oktAanwezig){
+    let uren=0, bedrag=0;
+    HERSTEL_OKT.forEach(([d,,,u])=>{ const h=parseUren(u); uren+=h; bedrag+=h*rateFor(d); });
+    maandfiches.push({id:uid(), periode:'2026-10', label:maandLabel('2026-10'), uren, geplandUren:OKT_GEPLAND, bedrag, aantalDiensten:HERSTEL_OKT.length});
+    verslag.push('oktober teruggezet: '+urenFmt(uren)+' gewerkt, '+eur(bedrag));
+  } else verslag.push('oktober stond er nog, niet aangeraakt');
+
+  // 4. november 1 t/m 16 terugzetten als effectieve diensten, met de planning uit Strobbo als die gekend is
+  let novToegevoegd = 0;
+  const gebruikt = new Set(shifts.map(s=>s.strobboId).filter(Boolean));
+  HERSTEL_NOV.forEach(([d,van,tot,u])=>{
+    if(shifts.some(s=>s.date===d && isEffectief(s))) return;
+    const actual = parseUren(u);
+    const feed = (strobboFeed||[]).filter(f=>f.date===d && !gebruikt.has(f.strobboId));
+    const f = feed.length===1 ? feed[0] : null;
+    if(f) gebruikt.add(f.strobboId);
+    shifts.push({id:uid(), strobboId: f ? f.strobboId : undefined, date:d, planned: f ? f.planned : actual, actual,
+      note: (f ? f.note+' · ' : '') + 'effectief '+van+'-'+tot});
+    novToegevoegd++;
+  });
+  shifts = shifts.map(s=>{ const c={...s}; if(c.strobboId===undefined) delete c.strobboId; return c; });
+  verslag.push('november: '+novToegevoegd+' diensten teruggezet');
+
+  if(!confirm('Herstel uitvoeren?\n\n- '+verslag.join('\n- ')+'\n\nDe dienst van vandaag (17/11) vul je daarna zelf in.')) return;
+  opslaan({shifts, maandfiches, settings:{...data.settings, herstelGedaan:true}});
+  alert('Klaar. Kijk op Overzicht of oktober en november nu kloppen met Strobbo.');
 };
 
 // ---- loonfiche upload ----
@@ -699,6 +721,9 @@ function render(){
   } else {
     doelEl.innerHTML = `<p class="doel-empty">Nog geen spaardoel ingesteld.</p><button class="link-btn" onclick="editGoal()">+ spaardoel instellen</button>`;
   }
+
+  const herstelEl = $('#herstelRegel');
+  if(herstelEl) herstelEl.style.display = (data.settings||{}).herstelGedaan ? 'none' : 'block';
 
   const statusEl = $('#strobboStatus');
   if(statusEl && strobboBijgewerkt){
