@@ -121,6 +121,24 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--brass);outline-o
 .empty{text-align:center;padding:30px 10px;color:var(--ink-soft);font-size:14px;}
 .empty .icon{font-size:26px;display:block;margin-bottom:8px;opacity:.5;}
 .section-label{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--brass-deep);margin:20px 0 10px 2px;}
+
+.beschik-info p{margin:0 0 6px;font-size:13.5px;line-height:1.45;}
+.beschik-info p:last-child{margin-bottom:0;}
+.beschik-stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:12px 0 0;}
+.beschik-stats .stat{padding:10px;}
+.beschik-stats .stat .val{font-size:17px;}
+.bdag{display:flex;align-items:center;gap:12px;padding:11px 12px;margin-bottom:8px;background:var(--card);border:1px solid var(--rule);border-radius:8px;border-left:4px solid var(--sage);box-shadow:var(--shadow);}
+.bdag.nee{border-left-color:var(--wine-soft);background:var(--paper-2);}
+.bdag .bdatum{width:62px;flex-shrink:0;font-family:'IBM Plex Mono',monospace;}
+.bdag .bdatum .dag{display:block;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-soft);}
+.bdag .bdatum .num{font-size:15px;font-weight:600;}
+.bdag .binfo{flex:1;min-width:0;}
+.bdag .buur{font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:14.5px;}
+.bdag.nee .buur{color:var(--wine);}
+.bdag .bnote{font-size:12px;color:var(--ink-soft);margin-top:2px;}
+.bdag .bacties{display:flex;flex-direction:column;gap:4px;align-items:flex-end;}
+.bdag .bacties button{background:none;border:none;font-size:11.5px;font-weight:600;color:var(--ink-soft);cursor:pointer;padding:0;}
+.bdag .bacties button.del{color:var(--wine);}
 </style>
 </head>
 <body>
@@ -138,6 +156,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--brass);outline-o
   <nav class="tabs">
     <button data-tab="overzicht" class="active">Overzicht</button>
     <button data-tab="diensten">Diensten</button>
+    <button data-tab="beschikbaar">Beschikbaar</button>
     <button data-tab="maanden">Maanden</button>
     <button data-tab="uitgaven">Uitgaven</button>
     <button data-tab="fiches">Loonfiches</button>
@@ -213,6 +232,36 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--brass);outline-o
       </div>
       <div class="section-label">Overzicht diensten</div>
       <div id="shiftList"></div>
+    </section>
+
+    <!-- BESCHIKBAAR -->
+    <section id="beschikbaar" class="view">
+      <div class="card beschik-info">
+        <h2>Beschikbaarheid voor Strobbo</h2>
+        <p>Het uurvenster is enkel de ruimte waarbinnen Tim je mag inplannen. Je werkt <b>maximum 6:00 tot 6:30 uur per dag</b>, geen dubbele shifts. Twee keer 3 uur mag wel.</p>
+        <p>Dit is je eigen overzicht: wat je in de app invult, staat hier mee. Wijzig je iets in Strobbo, pas het dan ook hier aan.</p>
+        <div class="beschik-stats">
+          <div class="stat uren"><p class="label">Beschikbaar</p><p class="val" id="bStatJa">0</p></div>
+          <div class="stat uitgaven"><p class="label">Niet</p><p class="val" id="bStatNee">0</p></div>
+          <div class="stat effectief"><p class="label">Dagen</p><p class="val" id="bStatTot">0</p></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Dag toevoegen</h2>
+        <form id="beschikForm">
+          <div class="form-grid full"><div><label for="bDate">Datum</label><input type="date" id="bDate" required></div></div>
+          <div class="form-grid">
+            <div><label for="bVan">Van</label><input type="text" id="bVan" inputmode="text" autocomplete="off" placeholder="bv. 06:30"></div>
+            <div><label for="bTot">Tot</label><input type="text" id="bTot" inputmode="text" autocomplete="off" placeholder="bv. 16:00"></div>
+          </div>
+          <p class="hint" style="margin:-4px 2px 10px;">Laat van en tot leeg als je die dag niet beschikbaar bent.</p>
+          <div class="form-grid full"><div><label for="bNote">Notitie (optioneel)</label><input type="text" id="bNote" placeholder="bv. tandarts, padel"></div></div>
+          <button type="submit" class="btn">Dag toevoegen</button>
+        </form>
+      </div>
+
+      <div id="beschikLijst"></div>
     </section>
 
     <!-- MAANDEN -->
@@ -806,7 +855,122 @@ function render(){
         <button class="del" onclick="verwijderFiche(${fiches.indexOf(f)})">verwijderen</button>
       </div>`).join('') + `</div>`;
   }
+
+  renderBeschik();
 }
+
+// ---- beschikbaarheid (overzicht van wat in Strobbo staat) ----
+// [datum, van, tot, status, notitie]; leeg van/tot = niet beschikbaar
+const BESCHIK_SEED = [
+  ['2027-01-13','06:30','16:00','ja','Woensdagavond vrij'],
+  ['2027-01-14','06:00','20:00','ja',''],
+  ['2027-01-15','','','nee','Tandarts, padel, Chinees'],
+  ['2027-01-16','06:30','23:00','ja',''],
+  ['2027-01-17','06:30','17:00','ja','Padel zondag mag wijken'],
+  ['2027-01-18','06:30','22:00','ja',''],
+  ['2027-01-19','14:00','23:00','ja','Dinsdagochtend vrij'],
+  ['2027-01-20','06:30','16:00','ja','Woensdagavond vrij'],
+  ['2027-01-21','06:00','23:00','ja',''],
+  ['2027-01-22','06:30','23:00','ja',''],
+  ['2027-01-23','06:30','15:00','ja',''],
+  ['2027-01-24','06:30','17:00','ja',''],
+  ['2027-01-25','06:30','22:00','ja',''],
+  ['2027-01-26','18:00','23:00','ja','Wiezen en auto kuisen overdag, avond kan'],
+  ['2027-01-27','06:30','16:00','ja','Na late avond liever later starten'],
+  ['2027-01-28','06:00','23:00','ja',''],
+  ['2027-01-29','','','nee','Eten voor Patrick, padel'],
+  ['2027-01-30','06:30','23:00','ja',''],
+  ['2027-01-31','06:30','17:00','ja','']
+];
+function beschikLijst(){
+  if(data.beschikbaarheid && data.beschikbaarheid.length) return data.beschikbaarheid;
+  return BESCHIK_SEED.map(([date,van,tot,status,note])=>({id:'seed-'+date, date, van, tot, status, note}));
+}
+function beschikOpslaan(lijst){
+  lijst.sort((a,b)=> a.date.localeCompare(b.date) || (a.van||'').localeCompare(b.van||''));
+  opslaan({beschikbaarheid: lijst});
+}
+function tijdOk(t){ return /^([01]?\d|2[0-3]):[0-5]\d$/.test(t); }
+function tijdNorm(t){ const [h,m] = t.split(':'); return String(parseInt(h,10)).padStart(2,'0') + ':' + m; }
+window.beschikToggle = function(id){
+  const lijst = beschikLijst().map(x=>({...x}));
+  const x = lijst.find(y=>y.id===id); if(!x) return;
+  if(x.status==='ja'){ x.status='nee'; x.van=''; x.tot=''; }
+  else {
+    const van = prompt('Beschikbaar vanaf (bv. 06:30):','06:30'); if(van===null) return;
+    const tot = prompt('Beschikbaar tot (bv. 16:00):','16:00'); if(tot===null) return;
+    if(!tijdOk(van.trim()) || !tijdOk(tot.trim())){ alert('Uur niet herkend. Typ bv. 06:30.'); return; }
+    x.status='ja'; x.van=tijdNorm(van.trim()); x.tot=tijdNorm(tot.trim());
+  }
+  beschikOpslaan(lijst);
+};
+window.beschikEdit = function(id){
+  const lijst = beschikLijst().map(x=>({...x}));
+  const x = lijst.find(y=>y.id===id); if(!x) return;
+  const van = prompt('Van (bv. 06:30). Leeg = niet beschikbaar:', x.van||''); if(van===null) return;
+  let tot = '';
+  if(van.trim()!==''){ tot = prompt('Tot (bv. 16:00):', x.tot||''); if(tot===null) return; }
+  const note = prompt('Notitie:', x.note||''); if(note===null) return;
+  if(van.trim()===''){ x.status='nee'; x.van=''; x.tot=''; }
+  else {
+    if(!tijdOk(van.trim()) || !tijdOk(tot.trim())){ alert('Uur niet herkend. Typ bv. 06:30.'); return; }
+    x.status='ja'; x.van=tijdNorm(van.trim()); x.tot=tijdNorm(tot.trim());
+  }
+  x.note = note.trim();
+  beschikOpslaan(lijst);
+};
+window.beschikDelete = function(id){
+  if(!confirm('Deze dag uit het overzicht verwijderen?')) return;
+  beschikOpslaan(beschikLijst().filter(x=>x.id!==id));
+};
+function renderBeschik(){
+  const lijst = [...beschikLijst()].sort((a,b)=> a.date.localeCompare(b.date) || (a.van||'').localeCompare(b.van||''));
+  const ja = lijst.filter(x=>x.status==='ja').length;
+  $('#bStatJa').textContent = ja;
+  $('#bStatNee').textContent = lijst.length - ja;
+  $('#bStatTot').textContent = lijst.length;
+  const el = $('#beschikLijst');
+  if(lijst.length===0){ el.innerHTML = `<div class="empty"><span class="icon">📅</span>Nog geen dagen ingevuld.</div>`; return; }
+  let huidig = '', html = '';
+  lijst.forEach(x=>{
+    const ym = x.date.slice(0,7);
+    if(ym !== huidig){
+      huidig = ym;
+      const l = maandLabel(ym);
+      html += `<div class="section-label">${l.charAt(0).toUpperCase()+l.slice(1)}</div>`;
+    }
+    const isJa = x.status==='ja';
+    const d = new Date(x.date+'T12:00:00');
+    html += `<div class="bdag ${isJa?'':'nee'}">
+      <div class="bdatum"><span class="dag">${dayLabel(x.date)}</span><span class="num">${d.getDate()}/${d.getMonth()+1}</span></div>
+      <div class="binfo">
+        <div class="buur">${isJa ? esc(x.van)+' - '+esc(x.tot) : 'niet beschikbaar'}</div>
+        ${x.note ? `<div class="bnote">${esc(x.note)}</div>` : ''}
+      </div>
+      <div class="bacties">
+        <button onclick="beschikEdit('${x.id}')">bewerken</button>
+        <button onclick="beschikToggle('${x.id}')">${isJa?'zet op niet':'zet op wel'}</button>
+        <button class="del" onclick="beschikDelete('${x.id}')">weg</button>
+      </div>
+    </div>`;
+  });
+  el.innerHTML = html;
+}
+$('#beschikForm').addEventListener('submit', (e)=>{
+  e.preventDefault();
+  const date = $('#bDate').value;
+  const van = $('#bVan').value.trim(), tot = $('#bTot').value.trim();
+  const note = $('#bNote').value.trim();
+  if(!date) return;
+  let entry;
+  if(van==='' && tot===''){ entry = {id:uid(), date, van:'', tot:'', status:'nee', note}; }
+  else {
+    if(!tijdOk(van) || !tijdOk(tot)){ alert('Uur niet herkend. Typ bv. 06:30 en 16:00, of laat beide leeg.'); return; }
+    entry = {id:uid(), date, van:tijdNorm(van), tot:tijdNorm(tot), status:'ja', note};
+  }
+  beschikOpslaan([...beschikLijst().map(x=>({...x})), entry]);
+  e.target.reset();
+});
 
 // ---- eenmalige startgegevens (uit reeds besproken loonfiches, tijdregistraties en agenda) ----
 const SEED_DATA = {
@@ -864,7 +1028,8 @@ onSnapshot(boekRef, (snap)=>{
       expenses: d.expenses || [],
       settings: d.settings || {goalName:'',goalAmount:0},
       fiches: d.fiches || [],
-      maandfiches: d.maandfiches || []
+      maandfiches: d.maandfiches || [],
+      beschikbaarheid: d.beschikbaarheid || null
     };
     dataGeladen = true;
     render();
