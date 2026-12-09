@@ -139,6 +139,18 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--brass);outline-o
 .bdag .bacties{display:flex;flex-direction:column;gap:4px;align-items:flex-end;}
 .bdag .bacties button{background:none;border:none;font-size:11.5px;font-weight:600;color:var(--ink-soft);cursor:pointer;padding:0;}
 .bdag .bacties button.del{color:var(--wine);}
+
+.vandaag{background:var(--card);border:1px solid var(--rule);border-left:4px solid var(--brass);border-radius:10px;padding:14px 16px;margin-bottom:14px;box-shadow:var(--shadow);}
+.vandaag .vlabel{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--brass-deep);margin:0 0 2px;}
+.vandaag .vdatum{font-family:'Cormorant Garamond',serif;font-weight:700;font-size:25px;line-height:1.1;margin:0 0 10px;color:var(--ink);}
+.vandaag .vshift{padding:10px 0 0;border-top:1px dashed var(--rule);margin-top:10px;}
+.vandaag .vshift:first-of-type{margin-top:0;}
+.vandaag .vrij{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;}
+.vandaag .vuur{font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:22px;font-variant-numeric:tabular-nums;color:var(--ink);}
+.vandaag .vduur{font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:17px;color:var(--brass-deep);font-variant-numeric:tabular-nums;}
+.vandaag .vnote{font-size:12.5px;color:var(--ink-soft);margin-top:3px;}
+.vandaag .vgeen{font-size:14px;color:var(--ink-soft);margin:0;}
+.vandaag .vtotaal{font-family:'IBM Plex Mono',monospace;font-size:12.5px;color:var(--ink-soft);margin:10px 0 0;padding-top:8px;border-top:1px solid var(--rule);}
 </style>
 </head>
 <body>
@@ -166,6 +178,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--brass);outline-o
 
     <!-- OVERZICHT -->
     <section id="overzicht" class="view active">
+      <div class="vandaag" id="vandaagKaart"></div>
+
       <div class="saldo-hero">
         <p class="label">Saldo (effectief − uitgaven)</p>
         <p class="bedrag" id="saldoEffectief">€ 0,00</p>
@@ -857,6 +871,7 @@ function render(){
   }
 
   renderBeschik();
+  renderVandaag();
 }
 
 // ---- beschikbaarheid (overzicht van wat in Strobbo staat) ----
@@ -1049,6 +1064,54 @@ onSnapshot(strobboRef, (snap)=>{
   strobboBijgewerkt = d.bijgewerkt || '';
   syncStrobbo();
 }, (err)=> console.error('strobbo sync error', err));
+
+// ---- Vandaag: datum en dienst(en) van vandaag bovenaan het overzicht ----
+const TIJD_RE = /(\d{1,2}:\d{2})\s*[-\u2013]\s*(\d{1,2}:\d{2})/;
+function tijdUitNote(note){
+  const m = (note||'').match(TIJD_RE);
+  if(!m) return null;
+  const p = t => { const [h,mi] = t.split(':'); return String(parseInt(h,10)).padStart(2,'0') + ':' + mi; };
+  return [p(m[1]), p(m[2])];
+}
+function noteZonderTijd(note){
+  const parts = (note||'').split(' \u00b7 ').map(x=>x.trim()).filter(Boolean);
+  const isStrobbo = parts[0] === 'Strobbo';
+  return parts.filter((p,i)=> !(isStrobbo && i===0) && !/^(effectief\s+)?\d{1,2}:\d{2}\s*[-\u2013]\s*\d{1,2}:\d{2}$/i.test(p)).join(' \u00b7 ');
+}
+function renderVandaag(){
+  const el = $('#vandaagKaart');
+  if(!el) return;
+  const iso = vandaagLokaal();
+  let datum = new Date(iso + 'T12:00:00').toLocaleDateString('nl-BE', {weekday:'long', day:'numeric', month:'long', year:'numeric'});
+  datum = datum.charAt(0).toUpperCase() + datum.slice(1);
+  let html = `<p class="vlabel">Vandaag</p><p class="vdatum">${esc(datum)}</p>`;
+  if(!dataGeladen){
+    html += `<p class="vgeen">Diensten laden...</p>`;
+  } else {
+    const lijst = (data.shifts||[])
+      .filter(s=>s.date===iso)
+      .map(s=>({s, t:tijdUitNote(s.note)}))
+      .sort((a,b)=> (a.t?a.t[0]:'99:99').localeCompare(b.t?b.t[0]:'99:99'));
+    if(lijst.length===0){
+      html += `<p class="vgeen">Geen dienst vandaag.</p>`;
+    } else {
+      let totaal = 0;
+      lijst.forEach(({s,t})=>{
+        const isEff = s.actual !== null && s.actual !== undefined;
+        totaal += isEff ? s.actual : (s.planned||0);
+        const uren = t ? `${t[0]} - ${t[1]}` : 'Uur niet bekend';
+        const duur = urenFmt(s.planned) + ' u' + (isEff ? ` (effectief ${urenFmt(s.actual)} u)` : '');
+        const nt = noteZonderTijd(s.note);
+        html += `<div class="vshift"><div class="vrij"><span class="vuur">${esc(uren)}</span><span class="vduur">${esc(duur)}</span></div>${nt ? `<div class="vnote">${esc(nt)}</div>` : ''}</div>`;
+      });
+      if(lijst.length>1) html += `<p class="vtotaal">Samen ${urenFmt(totaal)} u vandaag</p>`;
+    }
+  }
+  el.innerHTML = html;
+}
+renderVandaag();
+setInterval(renderVandaag, 60000);
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) renderVandaag(); });
 
 const today = new Date().toISOString().slice(0,10);
 $('#sDate').value = today;
