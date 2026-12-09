@@ -149,6 +149,9 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--brass);outline-o
 .vandaag .vuur{font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:22px;font-variant-numeric:tabular-nums;color:var(--ink);}
 .vandaag .vduur{font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:17px;color:var(--brass-deep);font-variant-numeric:tabular-nums;}
 .vandaag .vnote{font-size:12.5px;color:var(--ink-soft);margin-top:3px;}
+.vandaag .vacties{display:flex;gap:16px;margin-top:10px;flex-wrap:wrap;}
+.vandaag .vacties button{background:none;border:none;padding:0;font-family:'Inter',sans-serif;font-size:13px;font-weight:600;color:var(--wine);cursor:pointer;text-decoration:underline;text-underline-offset:2px;}
+.vandaag .vacties button.zacht{color:var(--ink-soft);text-decoration:none;}
 .vandaag .vgeen{font-size:14px;color:var(--ink-soft);margin:0;}
 .vandaag .vtotaal{font-family:'IBM Plex Mono',monospace;font-size:12.5px;color:var(--ink-soft);margin:10px 0 0;padding-top:8px;border-top:1px solid var(--rule);}
 </style>
@@ -1078,6 +1081,29 @@ function noteZonderTijd(note){
   const isStrobbo = parts[0] === 'Strobbo';
   return parts.filter((p,i)=> !(isStrobbo && i===0) && !/^(effectief\s+)?\d{1,2}:\d{2}\s*[-\u2013]\s*\d{1,2}:\d{2}$/i.test(p)).join(' \u00b7 ');
 }
+// uren zoals "6:02" of "6,5", of begin en einde zoals "11:05-14:20" (voorbij middernacht mag ook)
+function urenUitInvoer(raw){
+  const m = String(raw||'').trim().match(/^(\d{1,2}):(\d{2})\s*[-\u2013]\s*(\d{1,2}):(\d{2})$/);
+  if(m){
+    const a = parseInt(m[1],10)*60 + parseInt(m[2],10);
+    let b = parseInt(m[3],10)*60 + parseInt(m[4],10);
+    if(parseInt(m[2],10) > 59 || parseInt(m[4],10) > 59) return NaN;
+    if(b <= a) b += 1440;
+    return (b - a) / 60;
+  }
+  return parseUren(raw);
+}
+window.vandaagEffectief = function(id){
+  const s = data.shifts.find(x=>x.id===id);
+  if(!s) return;
+  const isEff = s.actual !== null && s.actual !== undefined;
+  const standaard = urenFmt(isEff ? s.actual : s.planned);
+  const v = prompt('Effectief gewerkt op ' + fmtDate(s.date) + '. Typ de uren (bv. ' + standaard + ') of begin en einde (bv. 11:05-14:20):', standaard);
+  if(v === null) return;
+  const val = urenUitInvoer(v);
+  if(!(val > 0) || Number.isNaN(val)){ alert('Uren niet herkend. Typ bv. 4:46 of 11:05-14:20.'); return; }
+  opslaan({shifts: data.shifts.map(x=> x.id===id ? {...x, actual: val} : x)});
+};
 function renderVandaag(){
   const el = $('#vandaagKaart');
   if(!el) return;
@@ -1102,7 +1128,10 @@ function renderVandaag(){
         const uren = t ? `${t[0]} - ${t[1]}` : 'Uur niet bekend';
         const duur = urenFmt(s.planned) + ' u' + (isEff ? ` (effectief ${urenFmt(s.actual)} u)` : '');
         const nt = noteZonderTijd(s.note);
-        html += `<div class="vshift"><div class="vrij"><span class="vuur">${esc(uren)}</span><span class="vduur">${esc(duur)}</span></div>${nt ? `<div class="vnote">${esc(nt)}</div>` : ''}</div>`;
+        const acties = isEff
+          ? `<button onclick="vandaagEffectief('${s.id}')">wijzig effectief</button><button class="zacht" onclick="quickToggleActual('${s.id}')">terug op prognose</button>`
+          : `<button onclick="vandaagEffectief('${s.id}')">markeer als effectief</button>`;
+        html += `<div class="vshift"><div class="vrij"><span class="vuur">${esc(uren)}</span><span class="vduur">${esc(duur)}</span></div>${nt ? `<div class="vnote">${esc(nt)}</div>` : ''}<div class="vacties">${acties}</div></div>`;
       });
       if(lijst.length>1) html += `<p class="vtotaal">Samen ${urenFmt(totaal)} u vandaag</p>`;
     }
